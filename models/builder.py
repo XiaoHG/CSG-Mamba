@@ -13,6 +13,14 @@ def _build_umamba(model_config):
 
 def build_model(network: str, model_config: dict):
     """统一模型构建入口。后续新增对比模型时只需在这里注册。"""
+    if network in ("csgmamba", "vmunet", "vmunetv2"):
+        from models.csgmamba.vmamba import selective_scan_fn
+        if selective_scan_fn is None:
+            raise RuntimeError(
+                "CSG-Mamba/VMamba requires the CUDA selective-scan extension. "
+                "Install mamba-ssm (or the standalone selective_scan package) on a supported CUDA machine. "
+                "On Apple Silicon, use --network unet --device mps to check the baseline pipeline."
+            )
     if network == "csgmamba":
         return CSGMamba(
             num_classes=model_config["num_classes"],

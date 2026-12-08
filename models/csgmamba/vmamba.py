@@ -19,8 +19,13 @@ try:
     from selective_scan import selective_scan_ref as selective_scan_ref_v1
     selective_scan_fn = selective_scan_fn_v1
     selective_scan_ref = selective_scan_ref_v1
-except Exception:
-    pass
+except ImportError:
+    try:
+        from mamba_ssm.ops.selective_scan_interface import selective_scan_fn, selective_scan_ref
+        selective_scan_fn_v1 = selective_scan_fn
+        selective_scan_ref_v1 = selective_scan_ref
+    except ImportError:
+        pass
 
 DropPath.__repr__ = lambda self: f"timm.DropPath({self.drop_prob})"
 

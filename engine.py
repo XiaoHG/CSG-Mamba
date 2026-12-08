@@ -20,14 +20,15 @@ def train_one_epoch(
 ):
     """训练一个 epoch。"""
     model.train()
+    device = next(model.parameters()).device
     loss_list = []
 
     for iter_idx, data in enumerate(train_loader):
         step += 1
-        optimizer.zero_grad()
+        optimizer.zero_grad(set_to_none=True)
         images, targets = data
-        images = images.cuda(non_blocking=True).float()
-        targets = targets.cuda(non_blocking=True).float()
+        images = images.to(device=device, dtype=torch.float32, non_blocking=True)
+        targets = targets.to(device=device, dtype=torch.float32, non_blocking=True)
 
         out = model(images)
         if isinstance(out, (tuple, list)):
@@ -38,6 +39,7 @@ def train_one_epoch(
                 loss_s2 = criterion(out_s2, targets)
                 loss_s3 = criterion(out_s3, targets)
                 loss = loss_final + 0.5 * loss_s2 + 0.25 * loss_s3
+                del out_final, out_s2, out_s3, loss_final, loss_s2, loss_s3
             else:
                 loss = sum(criterion(o, targets) for o in out) / len(out)
         else:
@@ -59,6 +61,9 @@ def train_one_epoch(
             print(log_info)
             logger.info(log_info)
 
+        # Release batch outputs before allocating the next forward pass on MPS.
+        del images, targets, out, loss, data
+
     return step
 
 
@@ -74,6 +79,7 @@ def val_one_epoch(
     """验证一个 epoch，并输出医学分割常用指标。"""
     eval_model = ema_model.ema if ema_model is not None else model
     eval_model.eval()
+    device = next(eval_model.parameters()).device
     preds = []
     gts = []
     loss_list = []
@@ -81,8 +87,8 @@ def val_one_epoch(
     with torch.no_grad():
         for data in tqdm(test_loader):
             img, msk = data
-            img = img.cuda(non_blocking=True).float()
-            msk = msk.cuda(non_blocking=True).float()
+            img = img.to(device=device, dtype=torch.float32, non_blocking=True)
+            msk = msk.to(device=device, dtype=torch.float32, non_blocking=True)
 
             out = eval_model(img)
             if isinstance(out, (tuple, list)):
@@ -121,6 +127,7 @@ def test_one_epoch(
     """在测试集上评估，并按间隔保存可视化结果。"""
     eval_model = ema_model.ema if ema_model is not None else model
     eval_model.eval()
+    device = next(eval_model.parameters()).device
     preds = []
     gts = []
     loss_list = []
@@ -128,8 +135,8 @@ def test_one_epoch(
     with torch.no_grad():
         for idx, data in enumerate(tqdm(test_loader)):
             img, msk = data
-            img = img.cuda(non_blocking=True).float()
-            msk = msk.cuda(non_blocking=True).float()
+            img = img.to(device=device, dtype=torch.float32, non_blocking=True)
+            msk = msk.to(device=device, dtype=torch.float32, non_blocking=True)
 
             out = eval_model(img)
             if isinstance(out, (tuple, list)):

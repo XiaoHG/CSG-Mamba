@@ -1,0 +1,36 @@
+{
+  "groups": {
+    "Kvasir-SEG/train": {
+      "pairs": 800,
+      "all_files_decoded": true,
+      "paired_names_and_dimensions_match": true,
+      "unique_image_sha256": 800
+    },
+    "Kvasir-SEG/val": {
+      "pairs": 100,
+      "all_files_decoded": true,
+      "paired_names_and_dimensions_match": true,
+      "unique_image_sha256": 100
+    },
+    "Kvasir-SEG/test": {
+      "pairs": 100,
+      "all_files_decoded": true,
+      "paired_names_and_dimensions_match": true,
+      "unique_image_sha256": 100
+    },
+    "CVC-ClinicDB": {
+      "pairs": 612,
+      "all_files_decoded": true,
+      "paired_names_and_dimensions_match": true,
+      "unique_image_sha256": 612
+    },
+    "CVC-ColonDB": {
+      "pairs": 380,
+      "all_files_decoded": true,
+      "paired_names_and_dimensions_match": true,
+      "unique_image_sha256": 346
+    }
+  },
+  "total_pairs": 1992,
+  "kvasir_splits_disjoint_by_image_sha256": true
+}

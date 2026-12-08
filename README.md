@@ -55,11 +55,14 @@ CSG-Mamba/
 
 ## Quick Start
 
+See [ENVIRONMENT.md](ENVIRONMENT.md) for Conda setup and platform support.
+Prepare the datasets following [data/README.md](data/README.md).
+
 ```bash
 # Main CSG-Mamba configuration
 python train.py --network csgmamba --datasets kvasir --guide_type csg \
     --csg_position bottleneck --loss_type bce_dice --epochs 300 \
-    --test_data_path ./data/CVC-ClinicDB/val/ ./data/CVC-ColonDB/ \
+    --test_data_path ./data/CVC-ClinicDB/ ./data/CVC-ColonDB/ \
     --test_data_name CVC-ClinicDB CVC-ColonDB
 
 # Baseline models

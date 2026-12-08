@@ -1,0 +1,20 @@
+{
+  "Kvasir-SEG": {
+    "url": "https://datasets.simula.no/downloads/kvasir-seg.zip"
+  },
+  "CVC-ColonDB": {
+    "url": "https://huggingface.co/datasets/Zyna1121/lightpranet-polyp-data/resolve/main/TestDataset.zip",
+    "archive_subdir": "TestDataset/CVC-ColonDB"
+  },
+  "CVC-ClinicDB": {
+    "repo": "Aeoo/CVC-ClinicDB",
+    "revision": "01b163ccf124e2990f347125cca8415f5f64d513",
+    "note": "All mirror splits merged for zero-shot evaluation."
+  },
+  "kvasir-seg.zip": {
+    "sha256": "03b30e21d584e04facf49397a2576738fd626815771afbbf788f74a7153478f7"
+  },
+  "TestDataset.zip": {
+    "sha256": "b3be6da5b25679bed228dca52ae3d668dd89f329b2505c7b8961aa20dca4a90a"
+  }
+}

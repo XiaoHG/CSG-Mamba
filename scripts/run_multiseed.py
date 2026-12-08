@@ -55,7 +55,7 @@ MODEL_CONFIGS = {
 SEEDS = [42, 123, 999]
 
 ZERO_SHOT = (
-    "./data/CVC-ClinicDB/val/",
+    "./data/CVC-ClinicDB/",
     "./data/CVC-ColonDB/",
 )
 ZERO_SHOT_NAMES = (

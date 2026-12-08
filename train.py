@@ -91,10 +91,12 @@ def build_parser():
     parser.add_argument("--network", choices=["csgmamba", "unet", "resunet", "transunet", "umamba", "pranet", "vmunet", "vmunetv2"], default=None, help="选择要训练的模型。")
     parser.add_argument("--datasets", choices=["isic18", "cvc", "kvasir"], default=None, help="实验数据集名称。")
     parser.add_argument("--data_path", type=str, default=None, help="数据集根目录，目录下需包含 train/ 和 val/。")
+    parser.add_argument("--device", choices=["auto", "cuda", "mps", "cpu"], default="auto", help="运行设备；auto 优先 CUDA，其次 MPS，最后 CPU。")
     parser.add_argument("--gpu_id", type=str, default=None, help="CUDA_VISIBLE_DEVICES。")
-    parser.add_argument("--batch_size", type=int, default=None, help="训练批大小。")
+    parser.add_argument("--batch_size", type=int, default=None, help="训练批大小；MPS 默认至多 2，其他设备使用 config 默认值。")
     parser.add_argument("--epochs", type=int, default=None, help="训练轮数。")
-    parser.add_argument("--num_workers", type=int, default=None, help="DataLoader 工作线程数。")
+    parser.add_argument("--num_workers", type=int, default=None, help="DataLoader 工作进程数；MPS 默认 0，其他设备使用 config 默认值。")
+    parser.add_argument("--mps_memory_fraction", type=float, default=0.6, help="MPS 分配上限占 Metal 建议内存的比例，范围 (0, 1]，默认 0.6。")
     parser.add_argument("--seed", type=int, default=None, help="随机种子。")
     parser.add_argument("--work_dir", type=str, default=None, help="实验输出目录。")
     parser.add_argument("--load_ckpt_path", type=str, default=None, help="预训练权重路径。")
@@ -117,6 +119,10 @@ def build_config(args):
     base_dir = os.path.dirname(os.path.abspath(__file__))
     config_dict = export_config(setting_config)
     config = SimpleNamespace(**config_dict)
+    config.device = args.device
+    config.auto_batch_size = args.batch_size is None
+    config.auto_num_workers = args.num_workers is None
+    config.mps_memory_fraction = args.mps_memory_fraction
 
     if args.network is not None:
         config.network = args.network
@@ -212,7 +218,36 @@ def step_scheduler(config, scheduler, val_loss):
         scheduler.step()
 
 
+def configure_runtime(config):
+    """Resolve device and use conservative defaults for shared MPS memory."""
+    os.environ["CUDA_VISIBLE_DEVICES"] = config.gpu_id
+    requested_device = getattr(config, "device", "auto")
+    if requested_device == "auto":
+        requested_device = "cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu")
+    device = torch.device(requested_device)
+    if device.type == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("CUDA is unavailable on this machine; use --device mps or --device cpu for baseline models.")
+    if device.type == "mps" and not torch.backends.mps.is_available():
+        raise RuntimeError("MPS is unavailable on this machine; use --device cpu.")
+    config.device = str(device)
+    config.pin_memory = device.type == "cuda"
+    if device.type == "mps":
+        if getattr(config, "auto_batch_size", True):
+            config.batch_size = min(config.batch_size, 2)
+        if getattr(config, "auto_num_workers", True):
+            config.num_workers = 0
+        fraction = getattr(config, "mps_memory_fraction", 0.6)
+        if not 0 < fraction <= 1:
+            raise ValueError("--mps_memory_fraction 必须在 (0, 1] 内，禁止使用 0 关闭内存限制。")
+        config.mps_memory_fraction = fraction
+        torch.mps.set_per_process_memory_fraction(fraction)
+    if config.batch_size < 1 or config.num_workers < 0:
+        raise ValueError("batch_size 必须大于 0，num_workers 必须大于等于 0。")
+    return device
+
+
 def main(config):
+    device = configure_runtime(config)
     print("#----------Creating logger----------#")
     sys.path.append(config.work_dir)
     log_dir = os.path.join(config.work_dir, "log")
@@ -228,10 +263,11 @@ def main(config):
     writer = SummaryWriter(os.path.join(config.work_dir, "summary"))
     log_config_info(config, logger)
 
-    print("#----------GPU init----------#")
-    os.environ["CUDA_VISIBLE_DEVICES"] = config.gpu_id
+    print("#----------Device init----------#")
     set_seed(config.seed)
-    torch.cuda.empty_cache()
+    print(f"Using device: {device}, batch_size: {config.batch_size}, num_workers: {config.num_workers}")
+    if device.type == "mps":
+        print(f"MPS memory fraction: {config.mps_memory_fraction}; 内存不足时请减小 --batch_size，勿关闭内存上限。")
 
     print("#----------Preparing dataset----------#")
     train_dataset = NPY_datasets(config.data_path, config, train=True)
@@ -239,7 +275,7 @@ def main(config):
         train_dataset,
         batch_size=config.batch_size,
         shuffle=True,
-        pin_memory=True,
+        pin_memory=config.pin_memory,
         num_workers=config.num_workers,
     )
     val_dataset = NPY_datasets(config.data_path, config, train=False)
@@ -247,7 +283,7 @@ def main(config):
         val_dataset,
         batch_size=1,
         shuffle=False,
-        pin_memory=True,
+        pin_memory=config.pin_memory,
         num_workers=config.num_workers,
         drop_last=False,
     )
@@ -271,7 +307,7 @@ def main(config):
         if hasattr(model, "load_from"):
             model.load_from(config.model_config.get("load_ckpt_path"))
 
-    model = model.cuda()
+    model = model.to(device)
     cal_params_flops(model, config.input_size_h, logger)
 
     print("#----------Preparing loss, optimizer and scheduler----------#")
@@ -307,7 +343,7 @@ def main(config):
             test_name = test_data_names[idx] if idx < len(test_data_names) else os.path.basename(test_path.rstrip(os.sep))
             print(f"#----------Zero-shot testing on {test_name}----------#")
             test_dataset = NPY_datasets(test_path, config, train=False, external=True)
-            test_loader = DataLoader(test_dataset, batch_size=1, shuffle=False, pin_memory=True, num_workers=config.num_workers, drop_last=False)
+            test_loader = DataLoader(test_dataset, batch_size=1, shuffle=False, pin_memory=config.pin_memory, num_workers=config.num_workers, drop_last=False)
             test_one_epoch(test_loader, model, criterion, logger, config, test_data_name=test_name)
         return
 
@@ -326,11 +362,15 @@ def main(config):
             f"resuming model from {resume_model}. resume_epoch: {saved_epoch}, "
             f"best_dice: {best_dice:.4f}, best_epoch: {best_epoch}, loss: {loss:.4f}"
         )
+        del checkpoint
 
     step = 0
     print("#----------Training----------#")
     for epoch in range(start_epoch, config.epochs + 1):
-        torch.cuda.empty_cache()
+        if device.type == "cuda":
+            torch.cuda.empty_cache()
+        elif device.type == "mps":
+            torch.mps.empty_cache()
         step = train_one_epoch(train_loader, model, criterion, optimizer, scheduler, epoch, step, logger, config, writer, ema_model=ema_model)
 
         run_val = epoch == 1 or epoch % config.val_interval == 0 or epoch == config.epochs
@@ -369,7 +409,7 @@ def main(config):
             test_dataset,
             batch_size=1,
             shuffle=False,
-            pin_memory=True,
+            pin_memory=config.pin_memory,
             num_workers=config.num_workers,
             drop_last=False,
         )
@@ -389,7 +429,7 @@ def main(config):
             test_dataset,
             batch_size=1,
             shuffle=False,
-            pin_memory=True,
+            pin_memory=config.pin_memory,
             num_workers=config.num_workers,
             drop_last=False,
         )

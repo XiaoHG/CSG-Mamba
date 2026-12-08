@@ -351,7 +351,7 @@ def cal_params_flops(model, size, logger):
         print("thop not installed, skip flops/profile calculation.")
         return
 
-    input_tensor = torch.randn(1, 3, size, size).cuda()
+    input_tensor = torch.randn(1, 3, size, size, device=next(model.parameters()).device)
     flops, params = profile(model, inputs=(input_tensor,))
     total = sum(p.numel() for p in model.parameters())
     print("flops", flops / 1e9)

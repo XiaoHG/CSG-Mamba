@@ -1,0 +1,22 @@
+name: polyp_seg
+channels:
+  - defaults
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      - torch==2.5.1
+      - torchvision==0.20.1
+      - timm==0.9.16
+      - numpy==1.26.4
+      - einops
+      - tensorboardX
+      - matplotlib
+      - scikit-learn
+      - thop
+      - medpy
+      - SimpleITK
+      - Pillow
+      - tqdm
+# CUDA-only causal-conv1d/mamba-ssm cannot run on native Apple Silicon.
+# Use requirements.txt on a supported Linux/CUDA machine for Mamba models.
