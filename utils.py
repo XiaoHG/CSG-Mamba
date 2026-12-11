@@ -131,7 +131,7 @@ def get_scheduler(config, optimizer):
     return torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda=lr_func)
 
 
-def save_imgs(img, msk, msk_pred, i, save_path, datasets, threshold=0.5, test_data_name=None):
+def save_imgs(img, msk, msk_pred, i, save_path, datasets, threshold=0.5, test_data_name=None, image_name=None):
     img = img.squeeze(0).permute(1, 2, 0).detach().cpu().numpy()
     img = img / 255.0 if img.max() > 1.1 else img
 
@@ -167,6 +167,22 @@ def save_imgs(img, msk, msk_pred, i, save_path, datasets, threshold=0.5, test_da
     prefix = f"{test_data_name}_" if test_data_name is not None else ""
     plt.savefig(os.path.join(save_path, f"{prefix}{i}.png"), bbox_inches="tight", pad_inches=0)
     plt.close()
+
+    if image_name is not None:
+        from PIL import Image
+
+        name = os.path.basename(image_name)
+        individual_dir = os.path.join(save_path, "individual")
+        images = {
+            "original": np.clip(img * 255, 0, 255).astype(np.uint8),
+            "ground_truth": (msk * 255).astype(np.uint8),
+            "prediction": (msk_pred * 255).astype(np.uint8),
+            "overlay": np.clip((img * 0.5 + plt.get_cmap("jet")(att_msk)[..., :3] * 0.5) * 255, 0, 255).astype(np.uint8),
+        }
+        for subfolder, image in images.items():
+            output_dir = os.path.join(individual_dir, subfolder)
+            os.makedirs(output_dir, exist_ok=True)
+            Image.fromarray(image).save(os.path.join(output_dir, name))
 
 
 class BCELoss(nn.Module):

@@ -332,7 +332,16 @@ def main(config):
         model.load_state_dict(checkpoint)
         config.work_dir = config.img_save_path
         os.makedirs(os.path.join(config.work_dir, "outputs"), exist_ok=True)
-        test_one_epoch(val_loader, model, criterion, logger, config)
+        inference_dataset = NPY_datasets(config.data_path, config, train=False, return_name=True)
+        inference_loader = DataLoader(
+            inference_dataset,
+            batch_size=1,
+            shuffle=False,
+            pin_memory=config.pin_memory,
+            num_workers=config.num_workers,
+            drop_last=False,
+        )
+        test_one_epoch(inference_loader, model, criterion, logger, config)
         # Zero-shot evaluation
         test_data_paths = getattr(config, "test_data_path", []) or []
         test_data_names = getattr(config, "test_data_name", []) or []
@@ -342,7 +351,7 @@ def main(config):
                 continue
             test_name = test_data_names[idx] if idx < len(test_data_names) else os.path.basename(test_path.rstrip(os.sep))
             print(f"#----------Zero-shot testing on {test_name}----------#")
-            test_dataset = NPY_datasets(test_path, config, train=False, external=True)
+            test_dataset = NPY_datasets(test_path, config, train=False, external=True, return_name=True)
             test_loader = DataLoader(test_dataset, batch_size=1, shuffle=False, pin_memory=config.pin_memory, num_workers=config.num_workers, drop_last=False)
             test_one_epoch(test_loader, model, criterion, logger, config, test_data_name=test_name)
         return

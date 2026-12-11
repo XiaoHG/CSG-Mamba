@@ -73,3 +73,21 @@ python train.py --network transunet --datasets kvasir --loss_type bce_dice --epo
 # Experiments with multiple random seeds
 python scripts/run_multiseed.py
 ```
+
+## Inference
+
+Use a trained checkpoint to run inference and save the predicted masks and visualizations:
+
+```bash
+python train.py --network csgmamba --datasets kvasir --guide_type csg \
+    --csg_position bottleneck --loss_type bce_dice \
+    --only_test_and_save_figs true \
+    --best_ckpt_path ./results/<experiment>/checkpoints/<best-checkpoint>.pth \
+    --img_save_path ./results/<experiment>/inference
+```
+
+For the trained models already present in `results/`, use the matching `--network` value and checkpoint path. For example:
+
+```bash
+python train.py --network unet --datasets kvasir --loss_type bce_dice --only_test_and_save_figs true --best_ckpt_path ./results/unet_kvasir_none_bottleneck_k7_20261208_224915/checkpoints/best-epoch210-dice0.8674.pth --img_save_path ./results/unet_kvasir_none_bottleneck_k7/inference
+```

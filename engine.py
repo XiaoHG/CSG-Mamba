@@ -1,3 +1,5 @@
+import os
+
 import numpy as np
 import torch
 from tqdm import tqdm
@@ -134,7 +136,12 @@ def test_one_epoch(
 
     with torch.no_grad():
         for idx, data in enumerate(tqdm(test_loader)):
-            img, msk = data
+            if len(data) == 3:
+                img, msk, image_name = data
+                image_name = image_name[0] if isinstance(image_name, (tuple, list)) else image_name
+            else:
+                img, msk = data
+                image_name = None
             img = img.to(device=device, dtype=torch.float32, non_blocking=True)
             msk = msk.to(device=device, dtype=torch.float32, non_blocking=True)
 
@@ -152,16 +159,17 @@ def test_one_epoch(
             pred_np = eval_out.squeeze(1).cpu().detach().numpy()
             preds.append(pred_np)
 
-            if idx % config.save_interval == 0:
+            if image_name is not None or idx % config.save_interval == 0:
                 save_imgs(
                     img,
                     msk_np,
                     pred_np,
                     idx,
-                    config.work_dir + "outputs/",
+                    os.path.join(config.work_dir, "outputs"),
                     config.datasets,
                     config.threshold,
                     test_data_name=test_data_name,
+                    image_name=image_name,
                 )
 
     metrics = compute_segmentation_metrics(preds, gts, threshold=config.threshold)
